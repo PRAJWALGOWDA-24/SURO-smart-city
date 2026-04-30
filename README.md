@@ -2,41 +2,76 @@
 
 ## 📌 Overview
 
-SURO is a smart city project that optimizes urban resources like:
+SURO is a Smart City project that optimizes urban resources using intelligent routing and real-time simulation.
+
+It focuses on:
 
 * 🗑️ Waste Management
 * 🚛 Transport Optimization
-* 🍽️ Food Distribution *(planned)*
-* ⚡ Energy Monitoring *(planned)*
+* 🍽️ Food Redistribution
+* ⚡ Energy (planned)
 
 ---
 
-## 🧠 Features
+## 🧠 Key Idea
 
-### 🚛 Transport Module
+Reduce waste and improve efficiency by:
+
+* Collecting resources (waste / surplus food)
+* Prioritizing high-need areas
+* Delivering using smart routing
+
+---
+
+## 🚛 Transport Module
 
 * Real-time truck movement simulation
-* Priority-based routing (Red → Orange → Green bins)
-* Automatic waste collection updates
-* Live ETA tracking
+* Priority-based routing:
 
-### 🗑️ Waste Module
+  * 🔴 Urgent bins
+  * 🟠 Medium bins
+  * 🟢 Normal bins
+* Live ETA updates
+* Dynamic collection system
+
+---
+
+## 🗑️ Waste Module
 
 * Bin fill levels (0–100%)
-* Color-based priority:
+* Color-based priority system
+* Syncs with transport module
+* Auto-update after collection
 
-  * 🔴 Urgent (>80%)
-  * 🟠 Medium (60–80%)
-  * 🟢 Normal (<60%)
-* Syncs with transport system
+---
+
+## 🍽️ Food Module (NEW 🔥)
+
+* Collects surplus food from restaurants 🍽️
+* Delivers to high-demand areas:
+
+  * Hostels
+  * Relief centers
+  * Communities
+* Smart delivery system:
+
+  * 🔴 High demand → immediate delivery
+  * 🟠 Medium demand → moderate priority
+  * 🟢 Low demand → low priority
+* Truck workflow:
+
+  * Pickup → Deliver → Repeat
+* Auto refill system (real-world simulation)
+* Live food quantity tracking
 
 ---
 
 ## 🛠️ Tech Stack
 
-* Frontend: React + Leaflet
-* Backend: (Your backend tech here)
-* Maps: OpenStreetMap
+* Frontend: React + Vite
+* Maps: Leaflet + OpenStreetMap
+* Styling: Tailwind CSS
+* Backend: (Add if used)
 
 ---
 
@@ -54,22 +89,23 @@ npm run dev
 
 ```bash
 cd backend
-# run your backend here
+# run backend here
 ```
 
 ---
 
 ## 📸 Screenshots
 
-(Add your screenshots here later)
+(Add screenshots here)
 
 ---
 
 ## 🚀 Future Improvements
 
-* Real-time GPS routing (Google Maps API)
-* AI-based optimization
-* Live IoT bin sensors
+* AI-based demand prediction
+* Multiple truck optimization
+* Real-time GPS routing
+* IoT integration for smart bins
 
 ---
 
