@@ -1,135 +1,184 @@
-import { useEffect, useState } from "react";
-import api from "../api";
-import ApiInfoModal from "../components/ApiInfoModal";
-import { Info } from "lucide-react";
-import { generateMockFood } from "../utils/mockData";
+import "leaflet/dist/leaflet.css";
+import { MapContainer, TileLayer, Marker, Popup, Polyline } from "react-leaflet";
+import { useEffect, useState, useRef } from "react";
+import L from "leaflet";
 
-const statusColor = {
-  Pending: "text-yellow-400",
-  "In Transit": "text-sky-400",
-  Delivered: "text-green-400",
+// FIX ICON
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: "https://unpkg.com/leaflet@1.7.1/dist/images/marker-icon-2x.png",
+  iconUrl: "https://unpkg.com/leaflet@1.7.1/dist/images/marker-icon.png",
+  shadowUrl: "https://unpkg.com/leaflet@1.7.1/dist/images/marker-shadow.png",
+});
+
+// ICONS
+const truckIcon = L.divIcon({
+  html: `<div style="font-size:32px;">🚚</div>`,
+  className: "",
+});
+
+const restaurantIcon = L.divIcon({
+  html: `<div style="font-size:28px;">🍽️</div>`,
+  className: "",
+});
+
+const getDemandIcon = (d) => {
+  let color = "green";
+  if (d > 70) color = "red";
+  else if (d > 40) color = "orange";
+
+  return new L.Icon({
+    iconUrl: `https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-${color}.png`,
+    shadowUrl: "https://unpkg.com/leaflet@1.7.1/dist/images/marker-shadow.png",
+    iconSize: [28, 45],
+    iconAnchor: [14, 45],
+  });
 };
 
 export default function Food() {
-  const [surplus, setSurplus] = useState([]);
-  const [stats, setStats] = useState(null);
-  const [showApiInfo, setShowApiInfo] = useState(false);
+  const [truckPos, setTruckPos] = useState({ lat: 12.97, lng: 77.59 });
+  const [phase, setPhase] = useState("pickup");
+  const [index, setIndex] = useState(0);
+  const [foodQty, setFoodQty] = useState(0);
+  const [msg, setMsg] = useState("");
 
+  const stepRef = useRef(0);
+
+  // 🍽️ RESTAURANTS
+  const restaurants = [
+    { name: "Empire Restaurant", lat: 12.97, lng: 77.59, food: 80 },
+    { name: "Meghana Foods", lat: 12.96, lng: 77.61, food: 60 },
+    { name: "Truffles Cafe", lat: 12.94, lng: 77.62, food: 70 },
+    { name: "Udupi Grand", lat: 12.98, lng: 77.58, food: 50 },
+  ];
+
+  // 🏠 AREAS (with original demand stored)
+  const [areas, setAreas] = useState([
+    { name: "Relief Center", lat: 12.95, lng: 77.60, demand: 80, original: 80 },
+    { name: "Student Hostel", lat: 12.94, lng: 77.59, demand: 60, original: 60 },
+    { name: "Orphanage Home", lat: 12.98, lng: 77.63, demand: 75, original: 75 },
+    { name: "Slum Community", lat: 12.96, lng: 77.57, demand: 50, original: 50 },
+  ]);
+
+  // SORT BY PRIORITY
+  const sortedAreas = [...areas].sort((a, b) => b.demand - a.demand);
+
+  const currentRestaurant = restaurants[index % restaurants.length];
+  const currentArea = sortedAreas[index % sortedAreas.length];
+
+  // 🚛 MOVEMENT
   useEffect(() => {
-    api
-      .get("/food/surplus")
-      .then((r) => setSurplus(r.data))
-      .catch(() => setSurplus(generateMockFood().surplus));
+    const interval = setInterval(() => {
+      const target =
+        phase === "pickup"
+          ? { lat: currentRestaurant.lat, lng: currentRestaurant.lng }
+          : { lat: currentArea.lat, lng: currentArea.lng };
 
-    api
-      .get("/food/stats")
-      .then((r) => setStats(r.data))
-      .catch(() => setStats(generateMockFood().stats));
-  }, []);
+      const totalSteps = 60;
+      const progress = stepRef.current / totalSteps;
+
+      const lat = truckPos.lat + (target.lat - truckPos.lat) * progress;
+      const lng = truckPos.lng + (target.lng - truckPos.lng) * progress;
+
+      setTruckPos({ lat, lng });
+
+      stepRef.current++;
+
+      if (stepRef.current >= totalSteps) {
+        stepRef.current = 0;
+
+        if (phase === "pickup") {
+          setFoodQty(currentRestaurant.food);
+          setMsg(`Picked ${currentRestaurant.food} meals`);
+          setPhase("deliver");
+        } else {
+          setMsg(`Delivered to ${currentArea.name}`);
+
+          // ✅ SET AREA TO GREEN (0)
+          const updated = areas.map((a) =>
+            a.name === currentArea.name
+              ? { ...a, demand: 0 }
+              : a
+          );
+          setAreas(updated);
+
+          // 🔁 AUTO REFILL AFTER 15 SEC
+          setTimeout(() => {
+            setAreas((prev) =>
+              prev.map((a) =>
+                a.name === currentArea.name
+                  ? { ...a, demand: a.original }
+                  : a
+              )
+            );
+          }, 15000);
+
+          setFoodQty(0);
+          setPhase("pickup");
+          setIndex((prev) => prev + 1);
+        }
+
+        setTimeout(() => setMsg(""), 2000);
+      }
+    }, 200);
+
+    return () => clearInterval(interval);
+  }, [phase, index, areas]);
 
   return (
-    <div className="p-8 space-y-8">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold text-black">🍱 Food Redistribution</h2>
-        <button
-          onClick={() => setShowApiInfo(true)}
-          className="flex items-center gap-2 bg-sky-500/20 text-sky-400 px-4 py-2 rounded-lg hover:bg-sky-500/30 transition"
-        >
-          <Info size={18} />
-          How It Works
-        </button>
+    <div className="p-6 bg-slate-900 min-h-screen text-white space-y-4">
+
+      <h2 className="text-2xl font-bold">🍽️ Smart Food Distribution</h2>
+
+      {/* STATUS */}
+      <div className="bg-blue-700 p-4 rounded">
+        🚚 Phase: {phase} <br />
+        📍 Current: {phase === "pickup" ? currentRestaurant.name : currentArea.name} <br />
+        🍱 Food: {foodQty}
       </div>
 
-      <ApiInfoModal
-        isOpen={showApiInfo}
-        onClose={() => setShowApiInfo(false)}
-        title="🍱 Food Redistribution"
-        description="Real-time surplus food matching system. Connects restaurants, markets, and bakeries with food charities and shelters, reducing food waste while helping communities."
-        endpoints={[
-          {
-            method: "GET",
-            path: "/food/surplus",
-            description: "List of available surplus food for redistribution",
-          },
-          {
-            method: "GET",
-            path: "/food/stats",
-            description: "Statistics on redistribution, meals saved, and waste reduced",
-          },
-        ]}
-        mockNote="Showing demo data with realistic food redistribution examples."
-      />
+      {msg && <div className="bg-yellow-400 text-black p-2">{msg}</div>}
 
-      {stats && (
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-          {[
-            {
-              label: "Redistributed",
-              value: `${stats.total_redistributed_kg}kg`,
-              color: "text-green-400",
-            },
-            {
-              label: "Meals Saved",
-              value: stats.meals_saved,
-              color: "text-sky-400",
-            },
-            {
-              label: "Waste Reduced",
-              value: `${stats.waste_reduced_pct}%`,
-              color: "text-yellow-400",
-            },
-            {
-              label: "Active Transfers",
-              value: stats.active_transfers,
-              color: "text-purple-400",
-            },
-          ].map((s, i) => (
-            <div
-              key={i}
-              className="bg-[#1e293b] rounded-xl p-5 border border-slate-700 text-center"
-            >
-              <p className={`text-3xl font-bold ${s.color}`}>{s.value}</p>
-              <p className="text-slate-400 text-sm mt-1">{s.label}</p>
-            </div>
-          ))}
-        </div>
-      )}
+      {/* MAP */}
+      <MapContainer center={[12.97, 77.59]} zoom={12} style={{ height: "400px" }}>
+        <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
 
-      <div className="bg-[#1e293b] rounded-xl p-6 border border-slate-700">
-        <h3 className="text-lg font-semibold text-sky-400 mb-4">
-          Surplus Food Transfers
-        </h3>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-slate-400 text-left border-b border-slate-700">
-              <th className="pb-3">Source</th>
-              <th className="pb-3">Destination</th>
-              <th className="pb-3">Qty (kg)</th>
-              <th className="pb-3">Type</th>
-              <th className="pb-3">Est. Save (kg)</th>
-              <th className="pb-3">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {surplus.map((f) => (
-              <tr
-                key={f.id}
-                className="border-b border-slate-800 hover:bg-slate-800/50"
-              >
-                <td className="py-3 text-white">{f.source}</td>
-                <td className="py-3 text-slate-300">{f.delivery_location}</td>
-                <td className="py-3 text-white font-semibold">
-                  {f.quantity_kg}
-                </td>
-                <td className="py-3 text-slate-400">{f.food_type}</td>
-                <td className="py-3 text-orange-400">{f.estimated_kg_to_save}kg</td>
-                <td className={`py-3 font-medium ${statusColor[f.status]}`}>
-                  {f.status}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {/* TRUCK */}
+        <Marker position={[truckPos.lat, truckPos.lng]} icon={truckIcon} />
+
+        {/* RESTAURANTS */}
+        {restaurants.map((r, i) => (
+          <Marker key={i} position={[r.lat, r.lng]} icon={restaurantIcon}>
+            <Popup>{r.name} 🍱 {r.food}</Popup>
+          </Marker>
+        ))}
+
+        {/* AREAS */}
+        {areas.map((a, i) => (
+          <Marker key={i} position={[a.lat, a.lng]} icon={getDemandIcon(a.demand)}>
+            <Popup>{a.name} Demand: {a.demand}%</Popup>
+          </Marker>
+        ))}
+
+        {/* ROUTE */}
+        <Polyline
+          positions={[
+            [truckPos.lat, truckPos.lng],
+            phase === "pickup"
+              ? [currentRestaurant.lat, currentRestaurant.lng]
+              : [currentArea.lat, currentArea.lng],
+          ]}
+          color="cyan"
+        />
+      </MapContainer>
+
+      {/* LEGEND */}
+      <div className="bg-[#1e293b] p-4 rounded">
+        🔴 High Demand → Immediate delivery <br />
+        🟠 Medium → Moderate priority <br />
+        🟢 Green → Recently served (auto refill in 15s) <br />
+        🍽️ Restaurant → Food source <br />
+        🚚 Truck → Pickup → Deliver cycle
       </div>
     </div>
   );
